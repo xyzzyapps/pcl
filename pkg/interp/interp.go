@@ -359,7 +359,7 @@ func (in *Interpreter) evaluateCommandWords(cmd *parser.CommandNode) ([]*core.Va
 			if expErr != nil {
 				return nil, expErr
 			}
-			val, err = in.evalPrompt(expanded, isStream, cmd.PromptOpt)
+			val, err = in.RunPrompt(expanded, isStream, cmd.PromptOpt)
 		} else {
 			val, err = in.EvalWord(tok)
 		}

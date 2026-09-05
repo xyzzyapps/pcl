@@ -16,6 +16,7 @@ pcl>
 
 ```powershell
 go build -o pcl.exe ./cmd/pcl
+go build -o p.exe ./cmd/p
 copy config.pcl.example config.pcl
 $env:OPENCODE_API_KEY = "your-api-key"
 .\pcl.exe
@@ -34,7 +35,7 @@ History lives in `~/.pcl_history` (`history`, `history clear`). **Tab** complete
 `p(...)` / `agent` run **in the background** and stream **inline**: completed lines print above the prompt and the in-flight line updates in place, so the terminal's own scrollback and the `pcl>` prompt both keep working — you can keep typing, and Ctrl+L / `clear` / resizing never corrupt anything. Tool use looks like other agents (`● write_file  path`, result underneath). `jobs` lists running jobs. Ctrl+C stops a running prompt.  
 Editor: `nvim` if it’s on `PATH`, or set `PCL_EDITOR` / `EDITOR`.
 
-Startup file: `config.pcl` in the current directory, or `~/.pclrc`.
+Startup file: `config.pcl` in the current directory, or `~/.pclrc`. The standalone `p` binary uses the same file.
 
 ---
 
@@ -151,6 +152,35 @@ You still need `$` for:
 
 ---
 
+## Standalone `p` (other shells)
+
+`p` is also a library (`pkg/p`) and its own binary (`cmd/p`). Bash, PowerShell, and anything else on `PATH` can run the same prompt/agent as `p(...)` without starting the PCL REPL.
+
+```powershell
+go build -o p.exe ./cmd/p
+.\p.exe summarize this repo
+.\p.exe "write a commit message for the last diff"
+echo "haiku about shells" | .\p.exe --agent=false
+.\p.exe --mock-ai hello
+```
+
+Tokens and tool traces stream to the terminal as they arrive, same as `p(...)` in the PCL shell. `--no-stream` waits and prints the full reply at the end.
+
+Flags: `--no-stream`, `--agent` (default true), `--max-turns`, `--model`, `--system`, `--mock-ai`, `--config path`, `-v`. Prompt is remaining args, or stdin if none.
+
+`p` loads the same startup file as PCL: `config.pcl` in the current directory, or `~/.pclrc`, or `--config`. `ai_config` (model, api_key, api_base, system_prompt, …), `export`, `mcp add`, and `tool` all apply. `--model` / `--system` override the file.
+
+Embed from Go:
+
+```go
+import "pcl/pkg/p"
+
+p.RegisterDefaultTools(aiSvc, p.Env{FS: fs, Skills: skillsReg, Ctx: ctx})
+resp, err := p.FromLocator(loc, nil).Run(ctx, p.Options{Prompt: "summarize this repo"})
+```
+
+---
+
 ## Prompting
 
 `p( your ask )` is the prompt. The model can call tools (`read_file`, `write_file`, `sh`, plus any `tool` you define). PCL runs them and sends the output back until the model is done.
@@ -253,7 +283,7 @@ Same idea without AI: edit what you already have.
 
 ## Config
 
-Copy [config.pcl.example](config.pcl.example) to `config.pcl` (gitignored) or `~/.pclrc`. It is ordinary PCL: `export`, aliases, `ai_config`.
+Copy [config.pcl.example](config.pcl.example) to `config.pcl` (gitignored) or `~/.pclrc`. It is ordinary PCL: `export`, aliases, `ai_config`. Both `pcl` and the standalone `p` binary load this file at startup (`p --config path` to pick another).
 
 PCL speaks **OpenAI Chat Completions**. Same three knobs for every host: `api_base`, `api_key` (`$ENV` is fine), `model`.
 

@@ -3,8 +3,6 @@ package interp
 import (
 	"bytes"
 	"fmt"
-	"io"
-	"pcl/pkg/ai"
 	"pcl/pkg/core"
 	"pcl/pkg/parser"
 	"pcl/pkg/services"
@@ -61,7 +59,7 @@ func (in *Interpreter) EvalWord(tok parser.Token) (*core.Value, error) {
 		if err != nil {
 			return nil, err
 		}
-		return in.evalPrompt(expanded, isStream, "")
+		return in.RunPrompt(expanded, isStream, "")
 
 	case parser.TokPerlRaw:
 		// q{...} raw string
@@ -281,95 +279,11 @@ func isIdentRune(r rune) bool {
 	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_'
 }
 
-func (in *Interpreter) evalPrompt(promptText string, stream bool, promptOpt string) (*core.Value, error) {
-	opts := ai.DefaultAgentOptions()
-	opts.Model = in.Services.Config().Get("model")
-	opts.SystemPrompt = in.EffectiveSystemPrompt()
-	opts.Chat = &in.Chat
-	if sw := in.streamDest(stream); sw != nil {
-		opts.StreamWriter = sw
-	}
-
-	followTools := true
-	if promptOpt != "" {
-		optVal, optErr := in.parseArrayOrDictLiteral(promptOpt)
-		if optErr == nil && optVal.Type() == core.TypeDict {
-			if ag, exists := optVal.DictVal["agent"]; exists && !ag.IsTruthy() {
-				followTools = false
-			}
-			if mt, exists := optVal.DictVal["max_turns"]; exists {
-				if turns, err := mt.AsInt(); err == nil && turns > 0 {
-					opts.MaxTurns = int(turns)
-					if turns == 1 {
-						followTools = false
-					}
-				}
-			}
-		}
-	}
-
-	if followTools {
-		resp, err := ai.RunReActLoop(in.Ctx, in.Services.AI(), in, promptText, opts)
-		if err != nil {
-			return nil, fmt.Errorf("agent execution error: %w", err)
-		}
-		return in.setLast(core.NewResponse(resp)), nil
-	}
-
-	req := &services.AIRequest{
-		Prompt:       promptText,
-		SystemPrompt: in.EffectiveSystemPrompt(),
-		Model:        in.Services.Config().Get("model"),
-		Temperature:  0.7,
-		Tools:        in.Services.AI().ListTools(),
-	}
-
-	if tempStr := in.Services.Config().Get("temperature"); tempStr != "" {
-		if t, err := strconv.ParseFloat(tempStr, 64); err == nil {
-			req.Temperature = t
-		}
-	}
-
-	if sw := in.streamDest(stream); sw != nil {
-		req.StreamWriter = sw
-	}
-
-	resp, err := in.Services.AI().Prompt(in.Ctx, req)
-	if err != nil {
-		return nil, fmt.Errorf("AI prompt execution error: %w", err)
-	}
-	in.appendChatTurn(promptText, resp)
-	return in.setLast(core.NewResponse(resp)), nil
-}
-
-func (in *Interpreter) appendChatTurn(userText string, resp *core.Response) {
-	if in == nil || resp == nil {
-		return
-	}
-	if len(in.Chat) == 0 {
-		in.Chat = []*services.AIMessage{{Role: "system", Content: in.EffectiveSystemPrompt()}}
-	}
-	in.Chat = append(in.Chat,
-		&services.AIMessage{Role: "user", Content: userText},
-		&services.AIMessage{Role: "assistant", Content: resp.Text, Reasoning: resp.Reasoning, ToolCalls: resp.ToolCalls},
-	)
-}
-
 func (in *Interpreter) setLast(val *core.Value) *core.Value {
 	if in != nil && in.Scope != nil && val != nil {
 		in.Scope.Set("_", val)
 	}
 	return val
-}
-
-func (in *Interpreter) streamDest(explicit bool) io.Writer {
-	if in.StreamWriter != nil {
-		return in.StreamWriter
-	}
-	if explicit && in.Services != nil && in.Services.IO() != nil {
-		return in.Services.IO().Stdout()
-	}
-	return nil
 }
 
 // EvalExpr evaluates simple arithmetic and logical expressions for expr / if / while.

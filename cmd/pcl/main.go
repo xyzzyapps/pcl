@@ -46,21 +46,10 @@ func main() {
 
 	// Create Interpreter and register all builtins
 	in := interp.NewInterpreter(context.Background(), loc)
-	builtins.RegisterCoreBuiltins(in)
-	builtins.RegisterShellBuiltins(in)
-	builtins.RegisterAIBuiltins(in)
-	builtins.RegisterFFIBuiltins(in)
+	builtins.RegisterAll(in)
 
-	// Load configuration file if present
-	configFile := *configPathFlag
-	if configFile == "" {
-		configFile = loc.Config().FindDefaultConfigFile()
-	}
-	if configFile != "" {
-		if data, err := loc.FS().ReadFile(configFile); err == nil {
-			in.Eval(string(data))
-		}
-	}
+	// Load configuration file if present (config.pcl, ~/.pclrc, or --config)
+	_, _ = builtins.LoadConfigFile(in, *configPathFlag)
 	builtins.Boot(in)
 	defer in.MCP.Close(in.Services.AI())
 

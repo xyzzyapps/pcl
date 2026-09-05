@@ -20,12 +20,15 @@ End-user usage (REPL, prompts, vim): **[README.md](README.md)**. Interactive REP
 
 ```
 go build -o pcl.exe ./cmd/pcl
-go test -v ./tests/...
+go build -o p.exe ./cmd/p
+go test -v ./tests/... ./pkg/p/...
 pcl --mock-ai demo.pcl
 pcl -c "pwd"
+p --mock-ai hello
 ```
 
-Flags: `-c` command, `-v` version, `-d` debug, `--mock-ai`, `--config path`.
+PCL flags: `-c` command, `-v` version, `-d` debug, `--mock-ai`, `--config path`.  
+Standalone `p` flags: `--no-stream`, `--agent`, `--max-turns`, `--model`, `--system`, `--mock-ai`, `--config path`, `-v`. Streams tokens and tool traces by default (same as REPL `p(...)`). `p` evaluates the same startup file as PCL (`config.pcl`, `~/.pclrc`, or `--config`).
 
 ---
 
@@ -41,7 +44,7 @@ Feature code lives in vertical packages (`pkg/builtins/core.go`, `shell.go`, `ai
 
 Subsystems do not call each other except through the interpreter and the service locator (`IOService`, `FSService`, `ProcessService`, `AIService`, `ConfigService`).
 
-ReAct agent loop: `pkg/ai/agent.go` (Reason → Act → Observe → Reflect), tools `sh` / `read_file` / `write_file`.
+ReAct agent loop: `pkg/ai/agent.go` (Reason → Act → Observe → Reflect). The **p command** is a separate library (`pkg/p`) with default tools `sh` / `read_file` / `write_file` / `read_skill` and a host-agnostic `Host.Run`. PCL language syntax (`p(...)`, `prompt`, `agent`) is a thin adapter in `pkg/interp/prompt.go`. Other shells use the same library via `cmd/p`.
 
 ---
 

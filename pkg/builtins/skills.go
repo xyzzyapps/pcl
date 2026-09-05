@@ -1,28 +1,11 @@
 package builtins
 
 import (
-	"fmt"
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
 )
 
 func registerSkillBuiltins(in *interp.Interpreter) {
-	aiSvc := in.Services.AI()
-	aiSvc.RegisterTool("read_skill", "Load a SKILL.md by name (full instructions). Use after seeing the skill catalog in the system prompt.", map[string]interface{}{"name": "string"}, func(argMap map[string]interface{}) (*core.Value, error) {
-		name, _ := argMap["name"].(string)
-		if name == "" {
-			return core.NewString("Error: name parameter required"), nil
-		}
-		if in.Skills == nil {
-			return core.NewString("Error: no skills registry"), nil
-		}
-		body, err := in.Skills.Read(name)
-		if err != nil {
-			return core.NewString(fmt.Sprintf("Error: %v", err)), nil
-		}
-		return core.NewString(body), nil
-	})
-
 	in.RegisterBuiltin("skills", func(in *interp.Interpreter, args []*core.Value) (*core.Value, error) {
 		if in.Skills == nil {
 			return core.NewList(), nil
