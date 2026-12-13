@@ -202,6 +202,11 @@ completed lines are written above the prompt through readline's own stdout
 writer (`wrapWriter` erases the prompt, emits, redraws it below), and the
 in-flight partial line is rewritten in place (wrapped to the terminal width;
 previous partial rows erased with `CSI A` + `CSI 2K` before each redraw).
+Wrapping is measured in display cells (`mattn/go-runewidth`): wide runes count
+double, combining marks zero, tabs advance to the next 8-column stop, ANSI CSI
+sequences are ignored. Each update is batched into a single write to the
+prompt writer and in-place redraws are throttled to 50 ms; a `\r` in the
+in-flight line restarts it (progress-bar style).
 
 Because there is no reserved screen region, there is no layout contract for
 Ctrl+L, `clear`/`cls`, or terminal resizes to break — the terminal's native
@@ -351,11 +356,12 @@ base interpreter with IO redirected into the transcript, serialised by a mutex.
 | `jobs` / `clear` / `compact` / `exit` | list agents / clear transcript / drop finished bands / quit |
 
 Layout: header (1) + shell region (transcript output followed by the prompt line,
-rendered top-down so the prompt follows the last output line) + bands. Each band
-is about a quarter of the screen; the character sits in a small left gutter
-(~8 cells wide, cursor-like, rows derived from the art aspect) and the agent's
-output pane fills the rest. At most 4 bands show and the arena scrolls to the
-focused band. With no bands the shell fills the screen.
+rendered top-down so the prompt follows the last output line) + bands. The
+prompt line scrolls horizontally so the cursor stays visible on long commands.
+Each band is about a quarter of the screen; the character sits in a small left
+gutter (~8 cells wide, cursor-like, rows derived from the art aspect) and the
+agent's output pane fills the rest. At most 4 bands show and the arena scrolls
+to the focused band. With no bands the shell fills the screen.
 
 ### Entry
 

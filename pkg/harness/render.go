@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/mattn/go-runewidth"
 
 	"pcl/pkg/harness/art"
 	"pcl/pkg/harness/character"
@@ -77,7 +78,7 @@ func (m *Model) renderShell(l screenLayout) []string {
 		out = append(out, fitLine(view[i], l.width))
 	}
 	if m.transcript.Following() {
-		out = append(out, fitLine(stylePrompt.Render("pcl> ")+m.cursorLine(), l.width))
+		out = append(out, fitLine(m.cursorLine(l.width), l.width))
 	}
 	for len(out) < h {
 		out = append(out, strings.Repeat(" ", l.width))
@@ -179,8 +180,15 @@ func (m *Model) frameFor(b *Band) art.Frame {
 	return art.FrameIdle
 }
 
-// cursorLine renders the prompt input with a reverse-video cursor cell.
-func (m *Model) cursorLine() string {
+// cursorLine renders the prompt input with a reverse-video cursor cell,
+// showing a horizontal window of the input so the cursor stays visible when
+// the command is longer than the screen.
+func (m *Model) cursorLine(width int) string {
+	const promptText = "pcl> "
+	avail := width - len(promptText)
+	if avail < 4 {
+		avail = 4
+	}
 	r := m.input
 	cur := m.cursor
 	if cur < 0 {
@@ -189,9 +197,20 @@ func (m *Model) cursorLine() string {
 	if cur > len(r) {
 		cur = len(r)
 	}
-	before := string(r[:cur])
-	if cur < len(r) {
-		return before + styleCursor.Render(string(r[cur])) + string(r[cur+1:])
+	// Slide the window left until the cursor cell fits.
+	start := 0
+	for start < cur && runewidth.StringWidth(string(r[start:cur])) > avail-1 {
+		start++
 	}
-	return before + styleCursor.Render(" ")
+
+	var b strings.Builder
+	b.WriteString(stylePrompt.Render(promptText))
+	b.WriteString(string(r[start:cur]))
+	if cur < len(r) {
+		b.WriteString(styleCursor.Render(string(r[cur])))
+		b.WriteString(string(r[cur+1:]))
+	} else {
+		b.WriteString(styleCursor.Render(" "))
+	}
+	return b.String()
 }

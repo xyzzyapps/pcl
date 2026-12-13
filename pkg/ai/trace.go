@@ -6,14 +6,21 @@ import (
 	"os"
 	"pcl/pkg/core"
 	"strings"
+	"sync"
 )
+
+// stderrIsTerminal is detected once: paint() is called per streamed delta and
+// a Stat on every token is wasteful.
+var stderrIsTerminal = sync.OnceValue(func() bool {
+	st, err := os.Stderr.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+})
 
 func colorEnabled() bool {
 	if os.Getenv("NO_COLOR") != "" {
 		return false
 	}
-	st, err := os.Stderr.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
+	return stderrIsTerminal()
 }
 
 func paint(code, s string) string {

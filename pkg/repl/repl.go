@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/chzyer/readline"
 )
@@ -279,7 +280,9 @@ func (r *REPL) refreshPrompt() {
 // and the in-flight partial line is rewritten in place. All writes go through
 // readline's own stdout writer (its wrapWriter erases the prompt, emits, then
 // redraws it), so there is no pinned region and no layout contract that a
-// screen reset (Ctrl+L, clear, resize) can break.
+// screen reset (Ctrl+L, clear, resize) can break. Each update is batched into
+// one write and in-place redraws are throttled, so a fast token stream cannot
+// flood the terminal.
 type jobWriter struct {
 	repl    *REPL
 	id      int64
@@ -289,12 +292,16 @@ type jobWriter struct {
 	// (after display-width wrapping); they get erased before the next draw.
 	nPartialLines int
 	stopped       bool
+	lastDraw      time.Time
 }
+
+// partialRedrawInterval bounds how often the in-flight line is redrawn.
+const partialRedrawInterval = 50 * time.Millisecond
 
 func (w *jobWriter) startThinking() {
 	w.repl.outMu.Lock()
 	defer w.repl.outMu.Unlock()
-	w.printLocked("thinking…\n")
+	w.writeLocked("thinking…\n")
 }
 
 func (w *jobWriter) Write(p []byte) (int, error) {
@@ -305,9 +312,10 @@ func (w *jobWriter) Write(p []byte) (int, error) {
 	defer w.repl.outMu.Unlock()
 	_, _ = w.buf.Write(p)
 	w.drainLocked(false)
-	w.partial = string(bytes.TrimRight(w.buf.Bytes(), "\r"))
-	if !w.stopped {
+	w.partial = visiblePartial(string(bytes.TrimRight(w.buf.Bytes(), "\r")))
+	if !w.stopped && time.Since(w.lastDraw) >= partialRedrawInterval {
 		w.redrawPartialLocked()
+		w.lastDraw = time.Now()
 	}
 	return len(p), nil
 }
@@ -317,12 +325,15 @@ func (w *jobWriter) Flush() {
 	defer w.repl.outMu.Unlock()
 	w.stopped = true
 	w.drainLocked(true)
-	w.erasePartialLocked()
+	var out strings.Builder
+	w.erasePartialLocked(&out)
+	w.writeLocked(out.String())
 	w.partial = ""
 }
 
 // drainLocked emits every complete line currently buffered.
 func (w *jobWriter) drainLocked(flush bool) {
+	var out strings.Builder
 	for {
 		data := w.buf.Bytes()
 		i := bytes.IndexByte(data, '\n')
@@ -330,50 +341,74 @@ func (w *jobWriter) drainLocked(flush bool) {
 			break
 		}
 		line := string(bytes.TrimRight(data[:i], "\r"))
-		w.erasePartialLocked()
-		w.printLocked(line + "\n")
+		w.erasePartialLocked(&out)
+		out.WriteString(line)
+		out.WriteString("\n")
 		w.buf.Next(i + 1)
 		w.partial = ""
 	}
 	if flush && w.buf.Len() > 0 {
-		w.erasePartialLocked()
-		w.printLocked(string(bytes.TrimRight(w.buf.Bytes(), "\r")) + "\n")
+		w.erasePartialLocked(&out)
+		out.WriteString(strings.TrimRight(w.buf.String(), "\r"))
+		out.WriteString("\n")
 		w.buf.Reset()
 		w.partial = ""
 	}
+	w.writeLocked(out.String())
 }
 
 // redrawPartialLocked replaces the previously drawn partial rows with the
 // current partial text, wrapped to the terminal width.
 func (w *jobWriter) redrawPartialLocked() {
-	w.erasePartialLocked()
-	if w.partial == "" {
-		return
+	var out strings.Builder
+	w.erasePartialLocked(&out)
+	if w.partial != "" {
+		width := TermWidth() - 1
+		if width < 20 {
+			width = 79
+		}
+		lines := WrapDisplay(w.partial, width)
+		out.WriteString(strings.Join(lines, "\n"))
+		out.WriteString("\n")
+		w.nPartialLines = len(lines)
 	}
-	width := TermWidth() - 1
-	if width < 20 {
-		width = 79
-	}
-	lines := WrapDisplay(w.partial, width)
-	w.printLocked(strings.Join(lines, "\n") + "\n")
-	w.nPartialLines = len(lines)
+	w.writeLocked(out.String())
 }
 
-// erasePartialLocked removes the rows drawn by the previous partial update,
-// leaving the cursor at the start of the (now empty) first erased row.
-func (w *jobWriter) erasePartialLocked() {
+// erasePartialLocked queues the sequences that remove the rows drawn by the
+// previous partial update, leaving the cursor at the start of the first one.
+func (w *jobWriter) erasePartialLocked(out *strings.Builder) {
 	for i := 0; i < w.nPartialLines; i++ {
-		w.printLocked("\033[A\r\033[2K")
+		out.WriteString("\033[A\r\033[2K")
 	}
 	w.nPartialLines = 0
 }
 
-func (w *jobWriter) printLocked(s string) {
+// writeLocked sends one batch through readline's stdout so the prompt is
+// erased and redrawn once per update.
+func (w *jobWriter) writeLocked(s string) {
+	if s == "" {
+		return
+	}
 	var out io.Writer = os.Stderr
 	if w.repl.rl != nil {
 		out = w.repl.rl.Stdout()
 	}
 	fmt.Fprint(out, s)
+}
+
+// visiblePartial returns what the terminal shows for an in-flight line:
+// text after a '\r' overwrites the start of the line (progress-bar style).
+func visiblePartial(raw string) string {
+	i := strings.LastIndexByte(raw, '\r')
+	if i < 0 {
+		return raw
+	}
+	prefix, suffix := raw[:i], raw[i+1:]
+	if len(suffix) >= len(prefix) {
+		return suffix
+	}
+	return suffix + prefix[len(suffix):]
 }
 
 // LooksLikeAICommand reports whether a submitted line should run as an AI

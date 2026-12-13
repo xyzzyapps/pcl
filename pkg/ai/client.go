@@ -288,6 +288,9 @@ func (c *UniversalAIClient) streamCompletion(ctx context.Context, client *openai
 	acc := make(map[int]*openai.ToolCall)
 	model := chatReq.Model
 	var usage openai.Usage
+	// reasoningStyle tracks whether the dim-italic SGR is currently open, so
+	// the style is emitted on transitions instead of around every delta.
+	reasoningStyle := false
 
 	for {
 		response, err := stream.Recv()
@@ -310,10 +313,22 @@ func (c *UniversalAIClient) streamCompletion(ctx context.Context, client *openai
 		if delta.ReasoningContent != "" {
 			fullReasoning.WriteString(delta.ReasoningContent)
 			if w != nil {
-				_, _ = w.Write([]byte(paint("\033[2;3m", delta.ReasoningContent)))
+				if !reasoningStyle {
+					if colorEnabled() {
+						_, _ = w.Write([]byte("\033[2;3m"))
+					}
+					reasoningStyle = true
+				}
+				_, _ = w.Write([]byte(delta.ReasoningContent))
 			}
 		}
 		if delta.Content != "" {
+			if w != nil && reasoningStyle {
+				if colorEnabled() {
+					_, _ = w.Write([]byte("\033[0m"))
+				}
+				reasoningStyle = false
+			}
 			fullContent.WriteString(delta.Content)
 			if w != nil {
 				_, _ = w.Write([]byte(delta.Content))
@@ -341,6 +356,12 @@ func (c *UniversalAIClient) streamCompletion(ctx context.Context, client *openai
 			}
 			cur.Function.Arguments += tc.Function.Arguments
 		}
+	}
+	if reasoningStyle && w != nil {
+		if colorEnabled() {
+			_, _ = w.Write([]byte("\033[0m"))
+		}
+		reasoningStyle = false
 	}
 	_, _ = w.Write([]byte("\n"))
 

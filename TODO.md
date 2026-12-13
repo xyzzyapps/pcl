@@ -137,3 +137,14 @@ Out of scope: Ebitengine, weapons, LAN/netplay, audio, syntax highlighting.
 - [x] Docs: sprite width default corrected, demo Go file moved to
       `tests/testdata/`, LICENSE restored
 
+## Phase 10 — Prompt output rendering
+- [x] Display-cell width math in `WrapDisplay`/`visibleWidth`: wide runes,
+      combining marks, tab stops (go-runewidth)
+- [x] Batch each update into one write to readline's stdout writer
+- [x] Throttle in-place partial redraws (50 ms) instead of per token
+- [x] Handle `\r` in the partial line (progress-style output)
+- [x] Emit reasoning SGR only on style transitions; cache terminal detection
+- [x] Harness prompt line: horizontal window keeps the cursor visible
+- [x] Wrap tests assert every line fits for wide runes, tabs and ANSI spans
+
+
