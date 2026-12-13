@@ -1,8 +1,8 @@
 package tests
 
 import (
-	"testing"
 	"pcl/pkg/core"
+	"testing"
 )
 
 func TestUTF8Helpers(t *testing.T) {

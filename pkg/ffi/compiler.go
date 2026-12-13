@@ -8,16 +8,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pcl/pkg/core"
 	"strings"
 	"sync"
-	"pcl/pkg/core"
 )
 
 // GoCompiler handles compiling and dynamically loading Go source files.
 type GoCompiler struct {
-	mu      sync.Mutex
-	loaded  map[string]bool
-	reg     *Registry
+	mu     sync.Mutex
+	loaded map[string]bool
+	reg    *Registry
 }
 
 var defaultCompiler *GoCompiler

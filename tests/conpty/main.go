@@ -27,19 +27,19 @@ import (
 )
 
 var (
-	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
-	pAttachConsole           = kernel32.NewProc("AttachConsole")
-	pFreeConsole             = kernel32.NewProc("FreeConsole")
-	pGetStdHandle            = kernel32.NewProc("GetStdHandle")
-	pGetCSBI                 = kernel32.NewProc("GetConsoleScreenBufferInfo")
-	pReadChar                = kernel32.NewProc("ReadConsoleOutputCharacterW")
-	pWriteInput              = kernel32.NewProc("WriteConsoleInputW")
-	pSetWinInfo              = kernel32.NewProc("SetConsoleWindowInfo")
-	pSetBufSize              = kernel32.NewProc("SetConsoleScreenBufferSize")
-	pTerminateProcess        = kernel32.NewProc("TerminateProcess")
-	pGetExitCodeProcess      = kernel32.NewProc("GetExitCodeProcess")
-	pGetLastError            = kernel32.NewProc("GetLastError")
-	createNewConsole  uint32 = 0x00000010
+	kernel32                   = syscall.NewLazyDLL("kernel32.dll")
+	pAttachConsole             = kernel32.NewProc("AttachConsole")
+	pFreeConsole               = kernel32.NewProc("FreeConsole")
+	pGetStdHandle              = kernel32.NewProc("GetStdHandle")
+	pGetCSBI                   = kernel32.NewProc("GetConsoleScreenBufferInfo")
+	pReadChar                  = kernel32.NewProc("ReadConsoleOutputCharacterW")
+	pWriteInput                = kernel32.NewProc("WriteConsoleInputW")
+	pSetWinInfo                = kernel32.NewProc("SetConsoleWindowInfo")
+	pSetBufSize                = kernel32.NewProc("SetConsoleScreenBufferSize")
+	pTerminateProcess          = kernel32.NewProc("TerminateProcess")
+	pGetExitCodeProcess        = kernel32.NewProc("GetExitCodeProcess")
+	pGetLastError              = kernel32.NewProc("GetLastError")
+	createNewConsole    uint32 = 0x00000010
 )
 
 const (
@@ -137,7 +137,13 @@ func scrape(h syscall.Handle) (rows []string, cx, cy int, err error) {
 // coord2 is the by-value COORD packing for ReadConsoleOutputCharacterW.
 type coord2 struct{ X, Y int16 }
 
-func utf16Slice(u []uint16) string { b := make([]rune, len(u)); for i, v := range u { b[i] = rune(v) }; return string(b) }
+func utf16Slice(u []uint16) string {
+	b := make([]rune, len(u))
+	for i, v := range u {
+		b[i] = rune(v)
+	}
+	return string(b)
+}
 
 func main() {
 	exe := flag.String("exe", `.\pcl.exe`, "child executable")

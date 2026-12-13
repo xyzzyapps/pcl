@@ -21,13 +21,16 @@ End-user usage (REPL, prompts, vim): **[README.md](README.md)**. Interactive REP
 ```
 go build -o pcl.exe ./cmd/pcl
 go build -o p.exe ./cmd/p
-go test -v ./tests/... ./pkg/p/...
+go test -v ./tests/... ./pkg/p/... ./pkg/harness/...
 pcl --mock-ai demo.pcl
 pcl -c "pwd"
+pcl --classic                   # classic readline REPL
+pcl                             # lively shell (full-screen) on a terminal
+pcl --mock-ai --dump-frames 3   # headless harness frame dump (debug)
 p --mock-ai hello
 ```
 
-PCL flags: `-c` command, `-v` version, `-d` debug, `--mock-ai`, `--config path`.  
+PCL flags: `-c` command, `-v` version, `-d` debug, `--mock-ai`, `--config path`, `--tui` (force the lively shell), `--classic` (force the readline REPL), `--dump-frames N` (render N harness frames to stdout and exit).  
 Standalone `p` flags: `--no-stream`, `--agent`, `--max-turns`, `--model`, `--system`, `--mock-ai`, `--config path`, `-v`. Streams tokens and tool traces by default (same as REPL `p(...)`). `p` evaluates the same startup file as PCL (`config.pcl`, `~/.pclrc`, or `--config`).
 
 ---
@@ -45,6 +48,20 @@ Feature code lives in vertical packages (`pkg/builtins/core.go`, `shell.go`, `ai
 Subsystems do not call each other except through the interpreter and the service locator (`IOService`, `FSService`, `ProcessService`, `AIService`, `ConfigService`).
 
 ReAct agent loop: `pkg/ai/agent.go` (Reason → Act → Observe → Reflect). The **p command** is a separate library (`pkg/p`) with default tools `sh` / `read_file` / `write_file` / `read_skill` and a host-agnostic `Host.Run`. PCL language syntax (`p(...)`, `prompt`, `agent`) is a thin adapter in `pkg/interp/prompt.go`. Other shells use the same library via `cmd/p`.
+
+Interactive front ends: the classic readline REPL (`pkg/repl`) and the
+full-screen lively shell (`pkg/harness`, §8.2). The harness spawns one
+per-agent interpreter per command via `pkg/harness/session`, so several agents
+run at once; each is drawn as a living character beside its own shell buffer.
+
+Execution model: an `Interpreter` is **not** safe for concurrent `Eval` on the
+same instance (scope frames, context and stream writer are per-run state).
+Background work gets a **job view** (`Interpreter.JobView`): a second
+Interpreter that shares the command tables, the scope and the chat history
+(all protected by shared locks) but owns its context, stream writer and IO
+service. The REPL runs `p(...)`/`agent` jobs on a view (§8.1); the harness
+gives each band a fresh interpreter (§8.2). Tool calls inside the ReAct loop
+run sequentially, because tool execution touches shared interpreter state.
 
 ---
 
@@ -189,7 +206,10 @@ previous partial rows erased with `CSI A` + `CSI 2K` before each redraw).
 Because there is no reserved screen region, there is no layout contract for
 Ctrl+L, `clear`/`cls`, or terminal resizes to break — the terminal's native
 scrollback and prompt behavior are untouched. All stream writes are
-serialized under `REPL.outMu`.
+serialized under `REPL.outMu`. Each job runs on an `Interpreter.JobView`
+(§2) with its own context, stream writer and cloned IO service, so the
+foreground prompt keeps working while the job runs; the job's chat history is
+merged back when it finishes.
 
 Platform bits: `terminal_windows.go` / `terminal_unix.go` provide
 `InitTerminal` (UTF-8 + VT mode on Windows), `TermWidth`, `TermHeight`.
@@ -200,6 +220,157 @@ with `WriteConsoleInput`, and scrapes the screen buffer
 (`ReadConsoleOutputCharacterW`) at 80ms intervals into
 `tests/conpty/frames.log`. (True ConPTY pipes do not deliver output inside
 the sandbox, hence the attach-and-scrape approach.)
+
+---
+
+## 8.1.1 Pipelines, jobs and shell sessions
+
+**Pipeline execution.** In a multi-command pipeline every stage is evaluated
+once. If every stage resolves to an external program, the whole pipeline runs
+through real OS pipes (`DefaultProcessService.ExecutePipeline`) so output
+streams: all stages start first, each pipe's write end closes when its producer
+exits and its read end when its consumer exits, so an early-exiting consumer
+(`yes | head -1`) unblocks the producer instead of deadlocking, and the exit
+code is the last stage's. If any stage is a builtin, proc, alias or FFI binding,
+the stages run in-process in order, piping each stage's captured output into
+the next (buffer-backed, so a builtin works in a pipeline on every OS);
+`|> $var` taps capture the same buffers.
+
+**Jobs.** The REPL starts `p(...)`/`agent` as background jobs on a job view
+(§2): the foreground interpreter is never mutated while a job runs, and the
+job's chat history is folded back under the chat lock when it finishes. Jobs
+are serialised by the REPL's AI mutex.
+
+**Shell sessions** (`pkg/shell/session.go`, used by the `sh` tool): each
+`sh` call captures stdout/stderr with a byte cap (`MaxNotifyBytes`, 1 MiB per
+stream, keeping the most recent output), the live writer is serialised across
+the two copy goroutines, and finished sessions are removed from the global
+store so long-lived processes do not accumulate entries.
+
+---
+
+## 8.2 Lively shell harness (`pkg/harness`)
+
+A full-screen, crush-style terminal shell. The transcript is an ordinary
+shell; every agent command (`p(...)`, `p!(...)`, `prompt`, `agent`) spawns a
+**band**: a tiny living character beside its own scrollable shell buffer.
+Several agent commands run at once, so several characters coexist.
+
+```
+┌ pcl ──────────────────────────────────────── 3 agent(s) · 2 running · 12:04 ┐  header
+│ ~/src/app                                                                   │
+│ pcl> cat go.mod | head -2                                                   │  transcript
+│ module pcl                                                                  │  (shell)
+├─ ◐ agent 1  p(fix the failing tests)  running  0:42 ───────────────────────┤
+│   ▄▄▄▄    ● sh  go test ./...                                               │  band
+│  █ ██ █   ⎿ ok pcl/pkg/core                                                 │  (character
+│   ████    ⎿ FAIL tests/pipeline_test.go:44                                  │   + buffer)
+├─ ✓ agent 2  agent summarize the readme  done  0:07 ────────────────────────┤
+│   ▄▄▄▄    The README describes PCL as …                                     │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ pcl> _                                                                      │  prompt
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Packages
+
+| Package | Owns | Depends on |
+|---|---|---|
+| `assets` | `//go:embed sprites` tree + credits | – |
+| `pkg/harness/termdraw` | image -> terminal cells (half-block truecolor, ASCII fallback) | image/color |
+| `pkg/harness/art` | sprite library (sheet discovery, frames) + render cache | assets, termdraw |
+| `pkg/harness/character` | the living character FSM (Idle/Walk/Work/Done/Error/Cancelled) | – |
+| `pkg/harness/panel` | bounded scrollback buffer + scroll viewport | – |
+| `pkg/harness/job` | one agent command: goroutine, status, elapsed, panel | panel |
+| `pkg/harness/session` | per-agent interpreter + cloned service locator | interp, builtins, services |
+| `pkg/harness` | Bubble Tea model: layout, transcript, arena, prompt, keys | all of the above |
+
+Dependency direction never cycles: `job`/`panel`/`character` know nothing about
+Bubble Tea; the model consumes their snapshots.
+
+### Rendering: pixels in a terminal
+
+`termdraw.RasterizeCanvas` fits a source image into a `cols x rows` cell box with
+the pixel canvas `cols x 2*rows` (aspect-preserving, centred). Shrinking uses an
+**area average (box filter)** with premultiplied alpha and an alpha threshold,
+so a large sprite reduced to a few cells stays clean instead of aliasing;
+growing uses nearest-neighbour so pixel art stays blocky. Each cell packs two
+stacked pixels into the lower-half-block glyph `▄` (U+2584): the upper pixel
+becomes the cell background, the lower pixel the foreground (truecolor SGR).
+`art.Cache` memoises the rendered sprite per (sheet, frame, cols, rows, mode).
+`termdraw.DetectMode` picks half-block or a monochrome luminance ramp
+(`NO_COLOR`, `COLORTERM`, `TERM`). The character is small by default (~6 cells
+wide, `--sprite-cols` / `Options.CharCols`); its row count follows the active
+sheet's art aspect. Every agent uses the same sheet (`--sheet`, default
+`kenney` — a CC0 8x8 roguelike sprite; see assets/CREDITS.md).
+
+### Character FSM (`pkg/harness/character`)
+
+```
+        WalkTo                     Work                Done()
+ ┌────┐ ──────► ┌──────┐  arrival  ┌──────┐  job done  ┌──────┐ DoneDur ┌──────┐
+ │Idle│         │ Walk │ ────────► │ Work │ ─────────► │ Done │ ──────► │ Idle │
+ └────┘ ◄────── └──────┘           └──────┘            └──────┘         └──────┘
+   ▲                                job error/cancel: Fail()/Cancel()
+   └──────────────── ErrorDur ◄──── ┌───────┐ / ┌───────────┐
+                                    │ Error │   │ Cancelled │
+                                    └───────┘   └───────────┘
+```
+
+`Tick(dt)` returns edge events (`EvArrived`, `EvBeat`); `Snapshot()` yields the
+frame the renderer draws (idle breathing, 4-beat walk, 2-beat work bob, win).
+Walk movement is axis-locked. A character starts left of its gutter slot
+(`x = -24`) and walks in, so a new agent visibly arrives.
+
+### Concurrency: one interpreter per agent
+
+The base interpreter built by `cmd/pcl` owns the shared services, config and AI
+tools. `session.Executor` clones the service locator per run: FS/Process/AI/
+Config are shared (pointers), but the IO service writes to that run's panel, and
+each run gets a **fresh** interpreter, so scope, chat history and stream writer
+are private. `builtins.RegisterAIBuiltins` registers the default AI tools only
+once (guarded by `GetTool("sh")`), so a second interpreter cannot clobber the
+tool context captured by the first. Foreground (non-agent) commands run on the
+base interpreter with IO redirected into the transcript, serialised by a mutex.
+
+### Input
+
+| Key | Action |
+|---|---|
+| type / Enter | edit the prompt; Enter submits (agent -> band, else transcript) |
+| Up / Down | history (prompt focus) or scroll the focused band |
+| Left / Right / Home / End / Backspace / Delete | prompt editing |
+| Tab / Shift+Tab | cycle focus: prompt -> band 0 -> … -> prompt |
+| PgUp / PgDn | scroll the focused band, else the transcript |
+| `x` (band focused) | cancel the focused agent |
+| Esc | return focus to the prompt |
+| Ctrl+C | cancel the focused agent, else all |
+| Ctrl+L | clear the transcript |
+| mouse wheel | scroll the band under the cursor, else the transcript |
+| Ctrl+Q | quit |
+| `jobs` / `clear` / `compact` / `exit` | list agents / clear transcript / drop finished bands / quit |
+
+Layout: header (1) + shell region (transcript output followed by the prompt line,
+rendered top-down so the prompt follows the last output line) + bands. Each band
+is about a quarter of the screen; the character sits in a small left gutter
+(~8 cells wide, cursor-like, rows derived from the art aspect) and the agent's
+output pane fills the rest. At most 4 bands show and the arena scrolls to the
+focused band. With no bands the shell fills the screen.
+
+### Entry
+
+Interactive runs attached to a terminal open the harness by default; `--classic`
+forces the readline REPL, `--tui` forces the harness. `-c`, script files and
+non-TTY runs are unchanged. `--dump-frames N` renders N harness frames to stdout
+(no terminal required) for headless verification.
+
+### Verification
+
+`pkg/harness/...` tests cover: the character FSM, the rasterizer (golden cells +
+SGR), the sprite library/cache, the panel scroll/clamp/follow, the job
+lifecycle, session isolation, layout geometry, focus cycling, scroll routing,
+submit -> spawn, and an end-to-end `Dump` through the mock AI client. Manual:
+`pcl --mock-ai` in a terminal, then `p(hello)`, `agent fix the tests`.
 
 ---
 
@@ -228,4 +399,4 @@ PolyForm Noncommercial License 1.0.0. Copyright (C) 2026 Xyzzy Apps \<xyzzyapps@
 
 ## 10. Verification
 
-`go test -v ./tests/...` covers UTF-8 values, parser, interpreter (`while`, `break`/`continue`, procs), shell (`export` vs OS env, `true`/`false` `$status`, `mv`/`cp`/`ln`), pipelines, aliases, glob, history, FFI, and agent mocks.
+`go test -v ./tests/...` covers UTF-8 values, parser, interpreter (`while`, `break`/`continue`, procs), shell (`export` vs OS env, `true`/`false` `$status`, `mv`/`cp`/`ln`), pipelines (including early-exit deadlock regression and in-process builtin stages), aliases (including chains), glob, history, FFI, agent mocks, subscript assignment, and finished-session cleanup. CI (`.github/workflows/ci.yml`) runs `gofmt`, `go vet` and `go test -race` on Ubuntu and Windows.

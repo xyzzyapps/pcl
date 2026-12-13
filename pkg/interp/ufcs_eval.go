@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"pcl/pkg/core"
 	"pcl/pkg/ffi"
 	"pcl/pkg/parser"
 	"pcl/pkg/shell"
+	"regexp"
+	"strings"
 )
 
 // EvalUFCSChain evaluates a parsed AccessChain on the interpreter runtime.
@@ -429,7 +429,7 @@ func (in *Interpreter) evalUFCSMethod(target *core.Value, methodName string, arg
 	}
 
 	// Check if user-defined procedure exists: proc methodName {receiver args...}
-	if proc, ok := in.Procs[methodName]; ok {
+	if proc, ok := in.LookupProc(methodName); ok {
 		return in.CallProc(proc, ffiArgs)
 	}
 
@@ -452,7 +452,7 @@ func (in *Interpreter) execToolCall(tc *core.ToolCall) (*core.Value, error) {
 	}
 
 	// Check if procedure exists in PCL
-	if proc, ok := in.Procs[tc.Name]; ok {
+	if proc, ok := in.LookupProc(tc.Name); ok {
 		args := make([]*core.Value, len(proc.Params))
 		for i, p := range proc.Params {
 			if val, exists := tc.Arguments[p]; exists {

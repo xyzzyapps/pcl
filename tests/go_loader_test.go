@@ -2,19 +2,15 @@ package tests
 
 import (
 	"context"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/ffi"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
+	"testing"
 )
 
 func TestInspectAndLoadGoFile(t *testing.T) {
-	funcs, pkgName, err := ffi.InspectGoFile("../custom_funcs.go")
-	if err != nil {
-		// Try local path
-		funcs, pkgName, err = ffi.InspectGoFile("custom_funcs.go")
-	}
+	funcs, pkgName, err := ffi.InspectGoFile("testdata/custom_funcs.go")
 	if err != nil {
 		t.Fatalf("failed inspecting Go file: %v", err)
 	}
@@ -46,13 +42,9 @@ func TestLoadGoScriptCommand(t *testing.T) {
 	builtins.RegisterFFIBuiltins(in)
 
 	script := `
-		load_go "../custom_funcs.go"
+		load_go "testdata/custom_funcs.go"
 	`
 	_, err := in.Eval(script)
-	if err != nil {
-		// Try local path
-		_, err = in.Eval(`load_go "custom_funcs.go"`)
-	}
 	if err != nil {
 		t.Fatalf("load_go execution failed: %v", err)
 	}

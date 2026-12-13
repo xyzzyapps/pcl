@@ -4,11 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
+	"strings"
+	"testing"
 )
 
 func TestShellBuiltins(t *testing.T) {

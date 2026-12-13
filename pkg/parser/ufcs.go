@@ -17,10 +17,10 @@ const (
 
 // AccessOp represents a single link in an access chain.
 type AccessOp struct {
-	Type   AccessOpType
-	Name   string   // field or method name
-	Index  string   // index key or expression
-	Args   []string // arguments for method call
+	Type  AccessOpType
+	Name  string   // field or method name
+	Index string   // index key or expression
+	Args  []string // arguments for method call
 }
 
 // AccessChain represents a complete UFCS / member access expression.

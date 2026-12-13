@@ -1,8 +1,8 @@
 package interp
 
 import (
-	"sync"
 	"pcl/pkg/core"
+	"sync"
 )
 
 // ProcDef defines a user-defined PCL procedure.

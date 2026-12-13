@@ -2,8 +2,8 @@ package ffi
 
 import (
 	"fmt"
-	"reflect"
 	"pcl/pkg/core"
+	"reflect"
 )
 
 // CallGoFunc invokes any arbitrary Go function using reflection and marshals PCL Values to Go types.

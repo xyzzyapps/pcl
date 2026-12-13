@@ -3,10 +3,10 @@ package ai
 import (
 	"context"
 	"fmt"
-	"strings"
-	"sync"
 	"pcl/pkg/core"
 	"pcl/pkg/services"
+	"strings"
+	"sync"
 )
 
 // MockAIClient provides deterministic AI responses for testing and offline use.

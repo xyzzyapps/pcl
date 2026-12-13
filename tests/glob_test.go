@@ -2,10 +2,10 @@ package tests
 
 import (
 	"context"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
+	"testing"
 )
 
 func TestCrossPlatformGlobbing(t *testing.T) {

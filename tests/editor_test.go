@@ -2,12 +2,12 @@ package tests
 
 import (
 	"context"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
 	"pcl/pkg/shell"
+	"testing"
 )
 
 func TestEditorResolution(t *testing.T) {
@@ -106,4 +106,3 @@ func TestMultiFileExtractionAndEditor(t *testing.T) {
 		t.Fatalf("expected joined files, got %s", joinVal)
 	}
 }
-

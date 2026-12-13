@@ -2,10 +2,10 @@ package builtins
 
 import (
 	"fmt"
-	"sort"
 	"pcl/pkg/core"
 	"pcl/pkg/ffi"
 	"pcl/pkg/interp"
+	"sort"
 )
 
 // RegisterFFIBuiltins registers Golang FFI commands into interpreter.
@@ -84,5 +84,5 @@ func RegisterFFIBuiltins(in *interp.Interpreter) {
 		}
 		return core.NewList(items...), nil
 	})
-	in.RegisterBuiltin("ffi::load_go", in.Builtins["load_go"])
+	in.RegisterBuiltin("ffi::load_go", in.Builtin("load_go"))
 }

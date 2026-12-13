@@ -7,26 +7,26 @@ const (
 	TokEOF TokenType = iota
 	TokEOL
 	TokWord
-	TokString          // "..."
-	TokParen           // (...) code blocks, conditions, expressions
-	TokBrace           // {...} arrays and dicts
-	TokBracket         // [...] command substitution
-	TokVariable        // $var or ${var}
-	TokAssign          // =
-	TokPipe            // |
-	TokPipeTap         // |>
-	TokRedirectIn      // <
-	TokRedirectOut     // >
-	TokRedirectAppend  // >>
-	TokRedirectErr     // 2>
-	TokRedirectErrApp  // 2>>
-	TokRedirectErrOut  // 2>&1
-	TokPerlPrompt      // p{...}
-	TokPerlRaw         // q{...}
-	TokPerlInterp      // qq{...}
-	TokPerlExec        // qx{...}
-	TokPerlWords       // qw{...}
-	TokWith            // with (for prompt options)
+	TokString         // "..."
+	TokParen          // (...) code blocks, conditions, expressions
+	TokBrace          // {...} arrays and dicts
+	TokBracket        // [...] command substitution
+	TokVariable       // $var or ${var}
+	TokAssign         // =
+	TokPipe           // |
+	TokPipeTap        // |>
+	TokRedirectIn     // <
+	TokRedirectOut    // >
+	TokRedirectAppend // >>
+	TokRedirectErr    // 2>
+	TokRedirectErrApp // 2>>
+	TokRedirectErrOut // 2>&1
+	TokPerlPrompt     // p{...}
+	TokPerlRaw        // q{...}
+	TokPerlInterp     // qq{...}
+	TokPerlExec       // qx{...}
+	TokPerlWords      // qw{...}
+	TokWith           // with (for prompt options)
 )
 
 func (t TokenType) String() string {

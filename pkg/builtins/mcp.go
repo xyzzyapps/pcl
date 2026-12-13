@@ -2,9 +2,9 @@ package builtins
 
 import (
 	"fmt"
-	"strings"
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
+	"strings"
 )
 
 func registerMCPBuiltin(in *interp.Interpreter) {
@@ -92,4 +92,3 @@ func registerMCPBuiltin(in *interp.Interpreter) {
 		}
 	})
 }
-

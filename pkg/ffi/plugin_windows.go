@@ -4,9 +4,9 @@ package ffi
 
 import (
 	"fmt"
+	"pcl/pkg/core"
 	"syscall"
 	"unsafe"
-	"pcl/pkg/core"
 )
 
 // DLLManager handles dynamic loading of Windows DLLs.

@@ -145,5 +145,3 @@ func absIfExec(path string) (string, error) {
 func (f *DefaultFSService) UserHomeDir() (string, error) {
 	return os.UserHomeDir()
 }
-
-

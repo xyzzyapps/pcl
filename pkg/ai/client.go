@@ -8,6 +8,7 @@ import (
 	"os"
 	"pcl/pkg/core"
 	"pcl/pkg/services"
+	"sort"
 	"strings"
 	"sync"
 
@@ -21,6 +22,7 @@ type UniversalAIClient struct {
 	apiBase  string
 	apiKey   string
 	tools    map[string]*core.ToolCall
+	cfg      services.ConfigService
 }
 
 func NewUniversalAIClient(provider, apiBase, apiKey string) *UniversalAIClient {
@@ -85,29 +87,48 @@ func (c *UniversalAIClient) ListTools() []*core.ToolCall {
 	return list
 }
 
-func (c *UniversalAIClient) Prompt(ctx context.Context, req *services.AIRequest) (*core.Response, error) {
+// SetConfig binds the config service this client reads endpoint settings
+// from. Without it the global service locator's config is used.
+func (c *UniversalAIClient) SetConfig(cfg services.ConfigService) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cfg = cfg
+}
+
+// resolveEndpoint returns the effective API base and key: constructor values,
+// overridden by the config service, then by the environment when no key is set.
+func (c *UniversalAIClient) resolveEndpoint() (apiBase, apiKey string) {
 	c.mu.RLock()
-	apiBase := c.apiBase
-	apiKey := c.apiKey
+	apiBase, apiKey, cfg := c.apiBase, c.apiKey, c.cfg
 	c.mu.RUnlock()
 
-	// Check runtime config overrides
-	cfg := services.GetLocator().Config()
-	if b := cfg.Get("api_base"); b != "" {
-		apiBase = b
+	if cfg == nil {
+		cfg = services.GetLocator().Config()
 	}
-	if k := cfg.Get("api_key"); k != "" && !strings.HasPrefix(k, "$") {
-		apiKey = k
-	} else if strings.HasPrefix(k, "$") {
-		apiKey = os.Getenv(strings.TrimPrefix(k, "$"))
+	if cfg != nil {
+		if b := cfg.Get("api_base"); b != "" {
+			apiBase = b
+		}
+		if k := cfg.Get("api_key"); k != "" && !strings.HasPrefix(k, "$") {
+			apiKey = k
+		} else if strings.HasPrefix(k, "$") {
+			apiKey = os.Getenv(strings.TrimPrefix(k, "$"))
+		}
 	}
-
 	if apiKey == "" {
 		apiKey = os.Getenv("OPENCODE_API_KEY")
 		if apiKey == "" {
 			apiKey = os.Getenv("OPENAI_API_KEY")
 		}
 	}
+	if apiBase == "" {
+		apiBase = "https://opencode.ai/zen/go/v1"
+	}
+	return apiBase, apiKey
+}
+
+func (c *UniversalAIClient) Prompt(ctx context.Context, req *services.AIRequest) (*core.Response, error) {
+	apiBase, apiKey := c.resolveEndpoint()
 
 	// Fallback to deterministic mock AI if no API key is configured
 	if apiKey == "" {
@@ -116,10 +137,6 @@ func (c *UniversalAIClient) Prompt(ctx context.Context, req *services.AIRequest)
 			mock.RegisterTool(t.Name, "", t.Arguments, t.ExecFn)
 		}
 		return mock.Prompt(ctx, req)
-	}
-
-	if apiBase == "" {
-		apiBase = "https://opencode.ai/zen/go/v1"
 	}
 
 	// Configure client via official go-openai SDK
@@ -176,27 +193,7 @@ func (c *UniversalAIClient) Prompt(ctx context.Context, req *services.AIRequest)
 
 // PromptMessages executes multi-turn conversations for ReAct agent loops.
 func (c *UniversalAIClient) PromptMessages(ctx context.Context, req *services.AIMultiTurnRequest) (*core.Response, error) {
-	c.mu.RLock()
-	apiBase := c.apiBase
-	apiKey := c.apiKey
-	c.mu.RUnlock()
-
-	cfg := services.GetLocator().Config()
-	if b := cfg.Get("api_base"); b != "" {
-		apiBase = b
-	}
-	if k := cfg.Get("api_key"); k != "" && !strings.HasPrefix(k, "$") {
-		apiKey = k
-	} else if strings.HasPrefix(k, "$") {
-		apiKey = os.Getenv(strings.TrimPrefix(k, "$"))
-	}
-
-	if apiKey == "" {
-		apiKey = os.Getenv("OPENCODE_API_KEY")
-		if apiKey == "" {
-			apiKey = os.Getenv("OPENAI_API_KEY")
-		}
-	}
+	apiBase, apiKey := c.resolveEndpoint()
 
 	if apiKey == "" {
 		mock := NewMockAIClient()
@@ -204,10 +201,6 @@ func (c *UniversalAIClient) PromptMessages(ctx context.Context, req *services.AI
 			mock.RegisterTool(t.Name, "", t.Arguments, t.ExecFn)
 		}
 		return mock.PromptMessages(ctx, req)
-	}
-
-	if apiBase == "" {
-		apiBase = "https://opencode.ai/zen/go/v1"
 	}
 
 	clientConfig := openai.DefaultConfig(apiKey)
@@ -355,10 +348,15 @@ func (c *UniversalAIClient) streamCompletion(ctx context.Context, client *openai
 		Content:          fullContent.String(),
 		ReasoningContent: fullReasoning.String(),
 	}
-	for i := 0; i < len(acc); i++ {
-		if tc, ok := acc[i]; ok {
-			msg.ToolCalls = append(msg.ToolCalls, *tc)
-		}
+	// Indexes are assigned by the server and need not be contiguous, so walk
+	// them in sorted order instead of 0..len(acc).
+	idxs := make([]int, 0, len(acc))
+	for i := range acc {
+		idxs = append(idxs, i)
+	}
+	sort.Ints(idxs)
+	for _, i := range idxs {
+		msg.ToolCalls = append(msg.ToolCalls, *acc[i])
 	}
 
 	reasoning, text := ExtractReasoning(msg.Content, msg.ReasoningContent)

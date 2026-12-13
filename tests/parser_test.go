@@ -1,8 +1,8 @@
 package tests
 
 import (
-	"testing"
 	"pcl/pkg/parser"
+	"testing"
 )
 
 func TestPerlQuotingTokens(t *testing.T) {

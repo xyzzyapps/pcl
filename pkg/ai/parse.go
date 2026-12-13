@@ -3,9 +3,9 @@ package ai
 import (
 	"encoding/json"
 	"fmt"
+	"pcl/pkg/core"
 	"regexp"
 	"strings"
-	"pcl/pkg/core"
 
 	openai "github.com/sashabaranov/go-openai"
 )

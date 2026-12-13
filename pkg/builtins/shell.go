@@ -5,13 +5,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
-	"time"
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
 	"pcl/pkg/shell"
+	"strconv"
+	"strings"
+	"time"
 )
 
 var oldPwd string
@@ -240,14 +240,14 @@ func RegisterShellBuiltins(in *interp.Interpreter) {
 		}
 		return core.NewList(allMatches...), nil
 	})
-	in.RegisterBuiltin("g", in.Builtins["glob"])
+	in.RegisterBuiltin("g", in.Builtin("glob"))
 
 	// alias ?name=command? or alias ?name command? or alias ?name = command?
 	in.RegisterBuiltin("alias", func(in *interp.Interpreter, args []*core.Value) (*core.Value, error) {
 		if len(args) == 0 {
 			// Print all aliases
 			items := make([]*core.Value, 0)
-			for k, v := range in.Aliases {
+			for k, v := range in.SnapshotAliases() {
 				in.Services.IO().Printf("alias %s='%s'\n", k, v)
 				items = append(items, core.NewString(fmt.Sprintf("%s=%s", k, v)))
 			}
@@ -257,14 +257,14 @@ func RegisterShellBuiltins(in *interp.Interpreter) {
 		if len(args) == 3 && args[1].String() == "=" {
 			k := strings.TrimSpace(args[0].String())
 			v := strings.Trim(strings.TrimSpace(args[2].String()), `"'`)
-			in.Aliases[k] = v
+			in.RegisterAlias(k, v)
 			return core.NewNull(), nil
 		}
 
 		if len(args) == 2 {
 			k := strings.TrimSpace(args[0].String())
 			v := strings.Trim(strings.TrimSpace(args[1].String()), `"'`)
-			in.Aliases[k] = v
+			in.RegisterAlias(k, v)
 			return core.NewNull(), nil
 		}
 
@@ -274,7 +274,7 @@ func RegisterShellBuiltins(in *interp.Interpreter) {
 				parts := strings.SplitN(s, "=", 2)
 				k := strings.TrimSpace(parts[0])
 				v := strings.Trim(strings.TrimSpace(parts[1]), `"'`)
-				in.Aliases[k] = v
+				in.RegisterAlias(k, v)
 			}
 		}
 		return core.NewNull(), nil
@@ -283,7 +283,7 @@ func RegisterShellBuiltins(in *interp.Interpreter) {
 	// unalias <name...>
 	in.RegisterBuiltin("unalias", func(in *interp.Interpreter, args []*core.Value) (*core.Value, error) {
 		for _, arg := range args {
-			delete(in.Aliases, arg.String())
+			in.UnregisterAlias(arg.String())
 		}
 		return core.NewNull(), nil
 	})

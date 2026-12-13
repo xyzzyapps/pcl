@@ -3,10 +3,10 @@ package tests
 import (
 	"os"
 	"path/filepath"
+	"pcl/pkg/services"
 	"runtime"
 	"strings"
 	"testing"
-	"pcl/pkg/services"
 )
 
 func TestLookPathSameDir(t *testing.T) {

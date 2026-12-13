@@ -1,8 +1,8 @@
 package parser
 
 import (
-	"strings"
 	"pcl/pkg/services"
+	"strings"
 )
 
 // PipelineNode represents a command pipeline connected by '|' or tapped with '|> $var'.

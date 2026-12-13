@@ -59,10 +59,10 @@ type TokenUsage struct {
 
 // ToolCall represents an AI-generated tool invocation request.
 type ToolCall struct {
-	ID          string                 `json:"id"`
-	Name        string                 `json:"name"`
-	Description string                 `json:"description,omitempty"`
-	Arguments   map[string]interface{} `json:"arguments"`
+	ID          string                                            `json:"id"`
+	Name        string                                            `json:"name"`
+	Description string                                            `json:"description,omitempty"`
+	Arguments   map[string]interface{}                            `json:"arguments"`
 	ExecFn      func(args map[string]interface{}) (*Value, error) `json:"-"`
 }
 

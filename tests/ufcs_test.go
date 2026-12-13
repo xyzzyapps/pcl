@@ -2,12 +2,12 @@ package tests
 
 import (
 	"context"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
 	"pcl/pkg/parser"
 	"pcl/pkg/services"
+	"testing"
 )
 
 func TestParseAccessChain(t *testing.T) {
@@ -72,8 +72,8 @@ func TestResponseFieldAccess(t *testing.T) {
 		Model:     "deepseek-coder",
 		ToolCalls: []*core.ToolCall{
 			{
-				ID:   "call_001",
-				Name: "test_tool",
+				ID:        "call_001",
+				Name:      "test_tool",
 				Arguments: map[string]interface{}{"param": "val"},
 				ExecFn: func(args map[string]interface{}) (*core.Value, error) {
 					return core.NewString("tool executed successfully"), nil

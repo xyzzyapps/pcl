@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"pcl/pkg/core"
+	"strings"
 )
 
 func colorEnabled() bool {

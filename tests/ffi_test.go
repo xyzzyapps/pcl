@@ -2,12 +2,12 @@ package tests
 
 import (
 	"context"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/core"
 	"pcl/pkg/ffi"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
+	"testing"
 )
 
 func TestFFIReflectCall(t *testing.T) {

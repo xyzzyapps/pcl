@@ -8,7 +8,6 @@ import (
 	"pcl/pkg/services"
 	"sort"
 	"strings"
-	"sync"
 )
 
 // ToolExecutor is the interface for executing AI tool calls within the runtime.
@@ -202,24 +201,14 @@ func saveChat(chat *[]*services.AIMessage, messages []*services.AIMessage) {
 	*chat = messages
 }
 
+// runToolCalls executes the model's tool calls one at a time. Tool execution
+// touches shared interpreter state (scope frames, chat, proc tables, stream
+// output), so running calls concurrently would race and interleave traces.
 func runToolCalls(exec ToolExecutor, calls []*core.ToolCall, stream io.Writer) []string {
 	obs := make([]string, len(calls))
-	if len(calls) == 0 {
-		return obs
-	}
-	if len(calls) == 1 {
-		obs[0] = runOneTool(exec, calls[0], stream)
-		return obs
-	}
-	var wg sync.WaitGroup
 	for i, tc := range calls {
-		wg.Add(1)
-		go func(i int, tc *core.ToolCall) {
-			defer wg.Done()
-			obs[i] = runOneTool(exec, tc, stream)
-		}(i, tc)
+		obs[i] = runOneTool(exec, tc, stream)
 	}
-	wg.Wait()
 	return obs
 }
 

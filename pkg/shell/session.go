@@ -17,6 +17,10 @@ const (
 	FibCap = 34 * time.Second
 	// MaxBlock is the longest foreground wait the model may request.
 	MaxBlock = 10 * time.Minute
+	// MaxNotifyBytes caps each captured stream kept for the agent; older
+	// output is dropped from the front so long-running sessions cannot grow
+	// without bound.
+	MaxNotifyBytes = 1 << 20
 )
 
 // Session is a tracked shell process that may outlive a single tool call.
@@ -71,7 +75,18 @@ var sessions = &sessionStore{all: map[string]*Session{}}
 
 func (st *sessionStore) put(s *Session) {
 	st.mu.Lock()
+	defer st.mu.Unlock()
+	select {
+	case <-s.done:
+		return // already finished; nothing to track
+	default:
+	}
 	st.all[s.ID] = s
+}
+
+func (st *sessionStore) remove(id string) {
+	st.mu.Lock()
+	delete(st.all, id)
 	st.mu.Unlock()
 }
 
@@ -101,18 +116,34 @@ func KillSession(id string) error {
 }
 
 type notifyBuf struct {
-	mu   sync.Mutex
-	b    []byte
-	ping chan struct{}
-	live io.Writer
+	mu     sync.Mutex
+	b      []byte
+	max    int
+	ping   chan struct{}
+	live   io.Writer
+	liveMu *sync.Mutex
 }
 
 func (n *notifyBuf) Write(p []byte) (int, error) {
 	n.mu.Lock()
 	n.b = append(n.b, p...)
+	if n.max > 0 && len(n.b) > n.max {
+		// Keep the most recent max bytes; copy so the old array can be freed.
+		trimmed := make([]byte, n.max)
+		copy(trimmed, n.b[len(n.b)-n.max:])
+		n.b = trimmed
+	}
+	live := n.live
+	liveMu := n.liveMu
 	n.mu.Unlock()
-	if n.live != nil {
-		_, _ = n.live.Write(p)
+	if live != nil {
+		if liveMu != nil {
+			liveMu.Lock()
+			_, _ = live.Write(p)
+			liveMu.Unlock()
+		} else {
+			_, _ = live.Write(p)
+		}
 	}
 	if n.ping != nil {
 		select {
@@ -188,6 +219,15 @@ func StartAndAwait(ctx context.Context, script string, opts AwaitOpts) SessionRe
 	s.stderr.ping = ping
 	s.stdout.live = opts.Live
 	s.stderr.live = opts.Live
+	s.stdout.max = MaxNotifyBytes
+	s.stderr.max = MaxNotifyBytes
+	if opts.Live != nil {
+		// stdout and stderr are copied by two goroutines; serialize their
+		// writes to the live destination.
+		liveMu := &sync.Mutex{}
+		s.stdout.liveMu = liveMu
+		s.stderr.liveMu = liveMu
+	}
 
 	args := append(append([]string{}, prefix...), "-c", script)
 	cmd := exec.Command(bin, args...)
@@ -210,6 +250,9 @@ func StartAndAwait(ctx context.Context, script string, opts AwaitOpts) SessionRe
 		s.running = false
 		s.mu.Unlock()
 		close(s.done)
+		// Finished sessions are no longer tracked: drop the entry (and its
+		// captured output) so a long-lived process does not leak memory.
+		sessions.remove(s.ID)
 	}()
 
 	if opts.Background {

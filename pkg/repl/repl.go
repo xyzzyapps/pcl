@@ -237,12 +237,16 @@ func (r *REPL) startAIJob(cmdStr string) {
 		defer cancel()
 		r.aiMu.Lock()
 		defer r.aiMu.Unlock()
-		prev := r.in.Ctx
-		r.in.Ctx = ctx
-		r.in.StreamWriter = sw
-		_, err := r.in.Eval(cmdStr)
-		r.in.StreamWriter = nil
-		r.in.Ctx = prev
+		// The job runs on a view of the interpreter: own context, stream
+		// writer and IO, shared scope, command tables and chat lock. The
+		// foreground interpreter is never mutated while the job runs.
+		jobIn := r.in.JobView(ctx, sw)
+		_, err := jobIn.Eval(cmdStr)
+		// Fold the job's chat history back into the shared one.
+		_ = r.in.WithChat(func(chat *[]*services.AIMessage) error {
+			*chat = jobIn.Chat
+			return nil
+		})
 
 		r.jobMu.Lock()
 		j.running = false
@@ -371,6 +375,12 @@ func (w *jobWriter) printLocked(s string) {
 	}
 	fmt.Fprint(out, s)
 }
+
+// LooksLikeAICommand reports whether a submitted line should run as an AI
+// prompt/agent (p(...), p!(...), prompt ..., agent ...), possibly behind an
+// assignment or a command substitution. The harness uses it to decide whether
+// a command spawns a character band or streams to the shell transcript.
+func LooksLikeAICommand(cmd string) bool { return looksLikeAICommand(cmd) }
 
 func looksLikeAICommand(cmd string) bool {
 	s := strings.TrimSpace(cmd)

@@ -18,6 +18,13 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run is the real entry point. It returns the exit code instead of calling
+// os.Exit so deferred cleanup (MCP sessions, signal handlers) runs on every
+// path.
+func run() int {
 	noStream := flag.Bool("no-stream", false, "Wait for the full reply instead of streaming")
 	_ = flag.Bool("s", true, "Stream tokens as they arrive (default; use --no-stream to disable)")
 	_ = flag.Bool("stream", true, "Stream tokens as they arrive (default; use --no-stream to disable)")
@@ -39,17 +46,17 @@ func main() {
 
 	if *versionFlag {
 		fmt.Printf("p %s (PCL prompt command)\n", p.Version)
-		os.Exit(0)
+		return 0
 	}
 
 	prompt, err := readPrompt(flag.Args())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if strings.TrimSpace(prompt) == "" {
 		fmt.Fprintln(os.Stderr, "Error: empty prompt (pass args or pipe stdin)")
-		os.Exit(1)
+		return 1
 	}
 
 	repl.InitTerminal()
@@ -61,7 +68,9 @@ func main() {
 	if *mockAIFlag {
 		loc.SetAI(ai.NewMockAIClient())
 	} else {
-		loc.SetAI(ai.NewGeminiAIClient(""))
+		client := ai.NewGeminiAIClient("")
+		client.SetConfig(loc.Config())
+		loc.SetAI(client)
 	}
 
 	in := interp.NewInterpreter(ctx, loc)
@@ -69,7 +78,7 @@ func main() {
 	if _, err := builtins.LoadConfigFile(in, *configPathFlag); err != nil {
 		if *configPathFlag != "" {
 			fmt.Fprintf(os.Stderr, "Error loading config %s: %v\n", *configPathFlag, err)
-			os.Exit(1)
+			return 1
 		}
 		fmt.Fprintf(os.Stderr, "Warning: config: %v\n", err)
 	}
@@ -80,7 +89,6 @@ func main() {
 	opts.Prompt = prompt
 	opts.FollowTools = *agentFlag
 	opts.MaxTurns = *maxTurns
-	opts.Chat = &in.Chat
 	opts.SystemPrompt = in.EffectiveSystemPrompt()
 	if *systemFlag != "" {
 		opts.SystemPrompt = skills.CatalogPrompt(*systemFlag, in.Skills.List())
@@ -93,14 +101,16 @@ func main() {
 		in.StreamWriter = os.Stdout
 	}
 
+	opts.Chat = &in.Chat
 	resp, err := p.FromLocator(in.Services, in).Run(ctx, opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if opts.StreamWriter == nil && resp != nil && resp.Text != "" {
 		fmt.Println(resp.Text)
 	}
+	return 0
 }
 
 func readPrompt(args []string) (string, error) {

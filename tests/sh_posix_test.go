@@ -83,3 +83,35 @@ func TestRunPOSIXCancelStopsProcess(t *testing.T) {
 		t.Fatal("cancel did not stop the process")
 	}
 }
+
+// TestFinishedSessionIsUntracked guards the session store against leaking
+// entries (and their captured output) after a command finishes.
+func TestFinishedSessionIsUntracked(t *testing.T) {
+	if _, _, err := shell.FindPOSIXShell(); err != nil {
+		t.Skip(err.Error())
+	}
+	r := shell.StartAndAwait(context.Background(), "echo done", shell.AwaitOpts{Timeout: 5 * time.Second})
+	if r.Running {
+		t.Fatalf("expected finished process, got backgrounded (err=%v)", r.Err)
+	}
+	if r.ID == "" {
+		t.Fatal("expected a session id")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tracked := false
+		for _, s := range shell.ListSessions() {
+			if s.ID == r.ID {
+				tracked = true
+				break
+			}
+		}
+		if !tracked {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("finished session %s still tracked", r.ID)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

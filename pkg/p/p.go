@@ -28,11 +28,12 @@ type Options struct {
 }
 
 // DefaultOptions is the p(...) default: follow tool_calls, max 50 turns.
+// Temperature is left zero ("unset") so Run can take it from config before
+// falling back to 0.7.
 func DefaultOptions() Options {
 	return Options{
 		FollowTools: true,
 		MaxTurns:    50,
-		Temperature: 0.7,
 	}
 }
 

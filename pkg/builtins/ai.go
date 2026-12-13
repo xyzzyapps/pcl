@@ -6,17 +6,23 @@ import (
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
 	"pcl/pkg/p"
+	"pcl/pkg/services"
 	"strings"
 )
 
 // RegisterAIBuiltins registers prompt, tool management, and ReAct agent primitives.
 func RegisterAIBuiltins(in *interp.Interpreter) {
+	// Register the default AI tools once, on the first interpreter that asks.
+	// The tools live on the shared AI service, so re-registering them from a
+	// second (per-agent) interpreter would clobber their captured context.
 	if in.Services != nil && in.Services.AI() != nil {
-		p.RegisterDefaultTools(in.Services.AI(), p.Env{
-			FS:     in.Services.FS(),
-			Skills: in.Skills,
-			Ctx:    in.Ctx,
-		})
+		if _, ok := in.Services.AI().GetTool("sh"); !ok {
+			p.RegisterDefaultTools(in.Services.AI(), p.Env{
+				FS:     in.Services.FS(),
+				Skills: in.Skills,
+				Ctx:    in.Ctx,
+			})
+		}
 	}
 
 	// prompt <text> or p <text> — same engine as p(...)
@@ -30,22 +36,33 @@ func RegisterAIBuiltins(in *interp.Interpreter) {
 		}
 		return in.RunPrompt(strings.Join(parts, " "), false, "")
 	})
-	in.RegisterBuiltin("p", in.Builtins["prompt"])
+	in.RegisterBuiltin("p", in.Builtin("prompt"))
 
 	compactFn := func(in *interp.Interpreter, args []*core.Value) (*core.Value, error) {
-		n0 := len(in.Chat)
+		n0, n1 := 0, 0
+		err := in.WithChat(func(chat *[]*services.AIMessage) error {
+			n0 = len(*chat)
+			if n0 < 6 {
+				return nil
+			}
+			model := in.Services.Config().Get("model")
+			msgs, err := ai.CompactMessages(in.Ctx, in.Services.AI(), *chat, model)
+			if err != nil {
+				return err
+			}
+			*chat = msgs
+			n1 = len(*chat)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
 		if n0 < 6 {
 			in.Services.IO().Println("nothing to compact")
 			return core.NewNull(), nil
 		}
-		model := in.Services.Config().Get("model")
-		msgs, err := ai.CompactMessages(in.Ctx, in.Services.AI(), in.Chat, model)
-		if err != nil {
-			return nil, err
-		}
-		in.Chat = msgs
-		in.Services.IO().Printf("compacted %d → %d messages\n", n0, len(in.Chat))
-		return core.NewInt(int64(len(in.Chat))), nil
+		in.Services.IO().Printf("compacted %d → %d messages\n", n0, n1)
+		return core.NewInt(int64(n1)), nil
 	}
 	in.RegisterBuiltin(".compact", compactFn)
 	in.RegisterBuiltin("compact", compactFn)
@@ -77,11 +94,11 @@ func RegisterAIBuiltins(in *interp.Interpreter) {
 		}
 
 		// Register proc in interpreter
-		in.Procs[name] = &interp.ProcDef{
+		in.RegisterProc(name, &interp.ProcDef{
 			Name:   name,
 			Params: paramsList,
 			Body:   body,
-		}
+		})
 
 		// Also register in AI service as callable tool
 		in.Services.AI().RegisterTool(name, fmt.Sprintf("User defined tool: %s", name), paramSchema, func(argMap map[string]interface{}) (*core.Value, error) {
@@ -93,7 +110,8 @@ func RegisterAIBuiltins(in *interp.Interpreter) {
 					procArgs[i] = core.NewNull()
 				}
 			}
-			return in.CallProc(in.Procs[name], procArgs)
+			proc, _ := in.LookupProc(name)
+			return in.CallProc(proc, procArgs)
 		})
 
 		return core.NewNull(), nil

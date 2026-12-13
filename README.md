@@ -19,7 +19,8 @@ go build -o pcl.exe ./cmd/pcl
 go build -o p.exe ./cmd/p
 copy config.pcl.example config.pcl
 $env:OPENCODE_API_KEY = "your-api-key"
-.\pcl.exe
+.\pcl.exe              # opens the full-screen lively shell
+.\pcl.exe --classic    # classic line REPL instead
 ```
 
 No key yet? Offline mock:
@@ -36,6 +37,63 @@ History lives in `~/.pcl_history` (`history`, `history clear`). **Tab** complete
 Editor: `nvim` if it’s on `PATH`, or set `PCL_EDITOR` / `EDITOR`.
 
 Startup file: `config.pcl` in the current directory, or `~/.pclrc`. The standalone `p` binary uses the same file.
+
+---
+
+## Lively shell (full-screen)
+
+On a terminal, `pcl` opens a full-screen shell where the top is an ordinary
+shell and every agent command spawns a **little living character** beside its
+own scrollable output window. Run several at once and you get a tiny game
+screen of agents working.
+
+```
+┌ pcl ──────────────────────────────────────── 3 agent(s) · 2 running · 12:04 ┐
+│ pcl> cat go.mod | head -2                                                   │
+│ module pcl                                                                  │
+├─ ◐ agent 1  p(fix the failing tests)  running  0:42 ───────────────────────┤
+│   ▄▄▄▄    ● sh  go test ./...                                               │
+│  █ ██ █   ⎿ ok pcl/pkg/core                                                 │
+│   ████    ⎿ FAIL tests/pipeline_test.go:44                                  │
+├─ ✓ agent 2  agent summarize the readme  done  0:07 ────────────────────────┤
+│   ▄▄▄▄    The README describes PCL as …                                     │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ pcl> _                                                                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Type a command and press Enter. `p(...)`, `p!(...)`, `prompt` and `agent`
+  spawn a character band; anything else streams into the shell transcript.
+- The shell reads top-down: output is appended and the prompt follows the last
+  line (it is not pinned to the bottom of the screen).
+- Each band shows a small character (about 6 cells wide by default, tunable with
+  `--sprite-cols`) beside that agent's streamed tokens and tool traces. The
+  default character is Kenney's CC0 8x8 roguelike sprite (`--sheet`); it is
+  animated: it walks in, bobs while idle/working and hops when the command
+  finishes.
+- Keep typing while agents run. Up to four bands show; more scroll the arena.
+
+| Key | Action |
+|---|---|
+| Tab / Shift+Tab | focus the next / previous agent (and back to the prompt) |
+| PgUp / PgDn, Up / Down | scroll the focused agent (or the transcript) |
+| `x` | cancel the focused agent |
+| Esc | back to the prompt |
+| Ctrl+C | cancel the focused agent, else all |
+| Ctrl+L | clear the transcript |
+| mouse wheel | scroll the pane under the cursor |
+| Ctrl+Q | quit |
+
+Meta commands: `jobs` (list agents), `clear`, `compact` (drop finished bands),
+`exit`. Characters are data-driven: drop a folder of PNG frames into
+`assets/sprites/<name>/` (`idle.png`, `walk0..3.png`, `win.png`; see
+[assets/CREDITS.md](assets/CREDITS.md)) and it becomes a selectable character.
+
+Flags: `--classic` (classic readline REPL), `--tui` (force the lively shell),
+`--sprite-cols N` (character width in cells, default 6), `--dump-frames N`
+(render N frames to stdout, no terminal needed), `--dump-sprite out.png`
+(write a PNG preview of the characters). `-c`, script files and non-interactive
+runs are unchanged.
 
 ---
 

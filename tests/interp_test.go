@@ -2,10 +2,10 @@ package tests
 
 import (
 	"context"
-	"testing"
 	"pcl/pkg/builtins"
 	"pcl/pkg/interp"
 	"pcl/pkg/services"
+	"testing"
 )
 
 func TestInterpreterControlFlow(t *testing.T) {
@@ -106,5 +106,36 @@ func TestArrayAndDictLiteralsExecution(t *testing.T) {
 	firstVal, ok := in.Scope.Get("first")
 	if !ok || firstVal.String() != "apple" {
 		t.Fatalf("expected first=apple, got %v", firstVal)
+	}
+}
+
+func TestSubscriptAssignment(t *testing.T) {
+	loc := services.GetLocator()
+	in := interp.NewInterpreter(context.Background(), loc)
+	builtins.RegisterCoreBuiltins(in)
+
+	if _, err := in.Eval(`d = { a: 1 }`); err != nil {
+		t.Fatalf("dict setup failed: %v", err)
+	}
+	if _, err := in.Eval(`d["b"] = 2`); err != nil {
+		t.Fatalf("dict subscript assignment failed: %v", err)
+	}
+	if got, _ := in.Scope.Get("d"); got == nil || got.DictVal["b"].String() != "2" {
+		t.Fatalf("dict assignment lost: %v", got)
+	}
+
+	if _, err := in.Eval(`xs = { 10 20 30 }`); err != nil {
+		t.Fatalf("list setup failed: %v", err)
+	}
+	if _, err := in.Eval(`xs[1] = 99`); err != nil {
+		t.Fatalf("list subscript assignment failed: %v", err)
+	}
+	got, _ := in.Scope.Get("xs")
+	if got == nil || len(got.ListVal) != 3 || got.ListVal[1].String() != "99" {
+		t.Fatalf("list assignment lost: %v", got)
+	}
+
+	if _, err := in.Eval(`xs[9] = 1`); err == nil {
+		t.Fatal("expected out-of-range error for list subscript assignment")
 	}
 }

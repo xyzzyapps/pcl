@@ -3,9 +3,9 @@ package builtins
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"pcl/pkg/core"
 	"pcl/pkg/interp"
+	"strings"
 )
 
 // RegisterCoreBuiltins registers all core Tcl language primitives.
@@ -53,11 +53,11 @@ func RegisterCoreBuiltins(in *interp.Interpreter) {
 		body := args[2].String()
 
 		params := strings.Fields(paramStr)
-		in.Procs[name] = &interp.ProcDef{
+		in.RegisterProc(name, &interp.ProcDef{
 			Name:   name,
 			Params: params,
 			Body:   body,
-		}
+		})
 		return core.NewNull(), nil
 	})
 

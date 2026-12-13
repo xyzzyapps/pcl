@@ -6,12 +6,12 @@ import (
 
 // ServiceLocator manages references to core infrastructure services.
 type ServiceLocator struct {
-	mu      sync.RWMutex
-	io      IOService
-	fs      FSService
-	proc    ProcessService
-	ai      AIService
-	config  ConfigService
+	mu     sync.RWMutex
+	io     IOService
+	fs     FSService
+	proc   ProcessService
+	ai     AIService
+	config ConfigService
 }
 
 var globalLocator *ServiceLocator
